@@ -1,0 +1,3 @@
+[tools]
+clang = "20"
+python = "3"

@@ -1,0 +1,84 @@
+# Lumicore C++ Code Style Configuration
+# Based on Google C++ Style Guide with Arduino/ESP32 adaptations
+
+BasedOnStyle: Google
+Language: Cpp
+
+# Basic formatting
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+
+# Line breaks and braces
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+
+# Spacing
+SpaceBeforeParens: ControlStatements
+SpaceAfterCStyleCast: false
+SpaceBeforeAssignmentOperators: true
+SpaceInEmptyParentheses: false
+SpacesInAngles: false
+SpacesInCStyleCastParentheses: false
+SpacesInParentheses: false
+SpacesInSquareBrackets: false
+
+# Alignment
+AlignAfterOpenBracket: Align
+AlignConsecutiveAssignments: false
+AlignConsecutiveDeclarations: false
+AlignEscapedNewlines: Left
+AlignOperands: true
+AlignTrailingComments: true
+
+# Indentation
+IndentCaseLabels: true
+IndentWrappedFunctionNames: false
+
+# Line breaking
+AllowAllParametersOfDeclarationOnNextLine: false
+BinPackArguments: false
+BinPackParameters: false
+BreakBeforeBinaryOperators: None
+BreakBeforeTernaryOperators: true
+BreakConstructorInitializers: BeforeColon
+BreakInheritanceList: BeforeColon
+
+# Pointers and references (Arduino/C++ style)
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+# Include sorting
+SortIncludes: true
+IncludeBlocks: Regroup
+IncludeCategories:
+  # Arduino/ESP32 system headers
+  - Regex: '^<(Arduino|WiFi|SPIFFS|LittleFS|esp_|freertos).*>'
+    Priority: 1
+  # Standard C++ headers
+  - Regex: '^<.*\.h>'
+    Priority: 2
+  - Regex: '^<.*>'
+    Priority: 3
+  # Local project headers
+  - Regex: '^".*"'
+    Priority: 4
+
+# Comments
+ReflowComments: true
+SpacesBeforeTrailingComments: 2
+
+# Arduino/ESP32 specific settings
+# Keep preprocessor directives readable
+IndentPPDirectives: None
+# Don't break string literals (common in Arduino)
+BreakStringLiterals: false
+
+# Function formatting
+AllowAllArgumentsOnNextLine: false
+AllowAllConstructorInitializersOnNextLine: false
