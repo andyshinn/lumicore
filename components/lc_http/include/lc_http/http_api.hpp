@@ -23,6 +23,8 @@ esp_err_t http_api_start(httpd_handle_t server, ApiDeps deps);
 
 // Installs the JSON 404 handler. The setup portal replaces it while active (it redirects
 // unknown URLs to itself), so call this again when the portal stops.
+// Safe from any task: it is queued to the server task, and the result says only whether that
+// worked.
 esp_err_t http_api_install_404(httpd_handle_t server);
 
 }  // namespace lumicore

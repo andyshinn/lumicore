@@ -3,6 +3,7 @@
 //   c++ -std=c++20 -Wall -Icomponents/lc_core/include -Itest/host -DCONFIG_IDF_TARGET_ESP32=1 -Icomponents/lc_http/src -Imanaged_components/bblanchon__arduinojson/src components/lc_http/test/test_state_patch.cpp components/lc_http/src/state_patch.cpp -o /tmp/test_state_patch && /tmp/test_state_patch
 // clang-format on
 #include <cstdio>
+#include <optional>
 #include <string>
 
 #include "state_patch.hpp"
@@ -26,12 +27,14 @@ static void accepts(std::string_view body, const LightState& want) {
     check(!error && state == want, body, error ? error->code : "wrong state");
 }
 
-static void rejects(std::string_view body, std::string_view code, std::string_view key = "") {
+static void rejects(std::string_view body,
+                    std::string_view code,
+                    std::optional<std::string> key = std::nullopt) {
     LightState state = kStart;
     const auto error = apply_state_patch(body, state);
     check(error && error->code == code && error->key == key && state == kStart,
           body,
-          error ? std::string(error->code) + " key=" + error->key : "accepted");
+          error ? std::string(error->code) + " key=" + error->key.value_or("(none)") : "accepted");
 }
 
 int main() {
@@ -71,6 +74,9 @@ int main() {
 
     rejects(R"({"bri":10})", "unknown_key", "bri");
     rejects(R"({"On":true})", "unknown_key", "On");
+    rejects(R"({"":1})", "unknown_key", "");
+    rejects(R"({"a\u0000b":1})", "unknown_key", std::string("a\0b", 3));
+    rejects(R"({"on\u0000":true})", "unknown_key", std::string("on\0", 3));
     rejects(R"({"brightness":10,"bri":10})", "unknown_key", "bri");
     rejects(R"({"on":false,"brightness":10,"target_fps":0})", "out_of_range", "target_fps");
 
