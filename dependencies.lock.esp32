@@ -23,6 +23,16 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 7.4.3
+  espressif/mdns:
+    component_hash: 29c9a54a0ac5bc47ef6bc6fad0e25562e93e4daba858a9742b7a8e3c3077503f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.16.1
   idf:
     source:
       type: idf
@@ -40,8 +50,9 @@ dependencies:
 direct_dependencies:
 - FastLED
 - bblanchon/arduinojson
+- espressif/mdns
 - idf
 - joltwallet/littlefs
-manifest_hash: c5df601b0df397622ff6cab7168f3d5b78a7e6f1f55ebe07290a477aa03f6982
+manifest_hash: 7b3d8a2672738480c5d224007c7eb8241292132b297125e47e17c0ef3768c444
 target: esp32
 version: 3.0.0
