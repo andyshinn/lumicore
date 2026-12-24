@@ -16,9 +16,9 @@ check() {
     got=$(curl -s -m 15 -o "$tmp/body" -D "$tmp/headers" -w '%{http_code}' "$@")
     if [[ $got == "$want" ]] && grep -qi '^access-control-allow-origin: \*' "$tmp/headers" &&
         { [[ $filter == - ]] || jq -e "$filter" "$tmp/body" >/dev/null 2>&1; }; then
-        echo "ok    $want ${*: -1}"
+        printf 'ok    %s %.70s\n' "$want" "${*: -1}"
     else
-        echo "FAIL  want $want ($filter), got $got: ${*:1:6}"
+        printf 'FAIL  want %s (%s), got %s: %.200s\n' "$want" "$filter" "$got" "$*"
         head -c 300 "$tmp/body"
         echo
         failed=1
@@ -55,6 +55,9 @@ check 200 '. == {on: false, brightness: 20, target_fps: 30}' "$base/state"
 check 404 "$(error not_found)" "$base/nope"
 check 405 "$(error method_not_allowed)" -X DELETE "$base/state"
 check 405 "$(error method_not_allowed)" -X PATCH -d '{}' "$base/config"
+check 400 "$(error bad_request)" -X BOGUS "$base/state"
+check 414 "$(error uri_too_long)" "$base/$(printf '%0900d' 0)"
+check 431 "$(error headers_too_large)" -H "X-Long: $(printf '%02000d' 0)" "$base/state"
 check 200 - -X OPTIONS -H 'Origin: http://example.com' -H 'Access-Control-Request-Method: PATCH' "$base/state"
 grep -qi '^access-control-allow-methods:.*PATCH' "$tmp/headers" || { echo "FAIL  preflight"; failed=1; }
 

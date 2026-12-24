@@ -11,6 +11,7 @@
 #include "esp_flash.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "lwip/sockets.h"
 #include "state_patch.hpp"
 
 namespace lumicore {
@@ -20,7 +21,7 @@ constexpr size_t kMaxBody = 1024;
 constexpr int64_t kBodyTimeoutUs = 5'000'000;
 // After an error the server reads the rest of the body to keep the connection usable. Above this
 // size it is cheaper to close it.
-constexpr size_t kMaxDiscard = 8192;
+constexpr size_t kMaxDiscard = 65536;
 
 constexpr char kInfoUri[] = "/api/v1/info";
 constexpr char kStateUri[] = "/api/v1/state";
@@ -37,11 +38,19 @@ const char* allowed_methods(const char* uri) {
     return nullptr;
 }
 
+// The server writes a response in many small pieces. With Nagle's algorithm on, those wait for the
+// client's delayed ACK, which adds about 200 ms.
+void prepare_response(httpd_req_t* req) {
+    const int on = 1;
+    setsockopt(httpd_req_to_sockfd(req), IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+}
+
 esp_err_t send_json(httpd_req_t* req, const JsonDocument& doc) {
     std::string body;
     serializeJson(doc, body);
     httpd_resp_set_type(req, "application/json");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    prepare_response(req);
     return httpd_resp_send(req, body.data(), body.size());
 }
 
@@ -179,7 +188,7 @@ esp_err_t patch_state(httpd_req_t* req) {
 }
 
 esp_err_t preflight(httpd_req_t* req) {
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    prepare_response(req);
     httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", allowed_methods(req->uri));
     httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
     httpd_resp_set_hdr(req, "Access-Control-Max-Age", "600");
@@ -217,6 +226,13 @@ esp_err_t rejected(httpd_req_t* req, httpd_err_code_t code) {
     else if (code == HTTPD_505_VERSION_NOT_SUPPORTED)
         error = {"505 HTTP Version Not Supported", "http_version", "use HTTP/1.1", ""};
     send_error(req, error);
+
+    // Closing with unread input resets the connection, and the client may lose the response.
+    char discard[128];
+    for (int i = 0; i < 64; i++) {
+        if (recv(httpd_req_to_sockfd(req), discard, sizeof(discard), MSG_DONTWAIT) <= 0)
+            break;
+    }
     return ESP_FAIL;
 }
 
