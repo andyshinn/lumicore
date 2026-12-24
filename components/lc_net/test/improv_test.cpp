@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <vector>
 
+#include "printable.hpp"
 #include "setup_ssid.hpp"
 
 using namespace lumicore;
@@ -74,6 +75,37 @@ static void test_parser() {
     CHECK(feed(parser, request) == one);
 }
 
+static bool holds(const Parser& parser, std::string_view text) {
+    return std::string_view(reinterpret_cast<const char*>(&parser), sizeof(parser)).find(text) !=
+           std::string_view::npos;
+}
+
+static void test_wipe() {
+    const std::string settings = frame(3, "\x01\x0b\x01"s + "a" + "\x08" + "hunter22");
+    std::string broken = settings;
+    broken.back() ^= 1;
+    for (const std::string& bytes : {settings, broken, settings.substr(0, settings.size() - 1)}) {
+        Parser parser;
+        feed(parser, bytes);
+        CHECK(holds(parser, "hunter22"));
+        parser.reset();
+        CHECK(!holds(parser, "hunter22"));
+        CHECK(parser.data().empty());
+        CHECK(feed(parser, settings) == std::vector<Result>{Result::Frame});
+    }
+}
+
+static void test_printable() {
+    CHECK(printable("Caf\xc3\xa9 5G") == "Caf\xc3\xa9 5G");
+    CHECK(printable("a\n\r\x1b\x7f\x00z"s) == "a?????z");
+
+    // A name that carries a forged reply no longer contains a frame.
+    const std::string forged = "x" + build_state(State::Provisioned);
+    Parser parser;
+    CHECK(feed(parser, forged).size() == 1);
+    CHECK(feed(parser, printable(forged)).empty());
+}
+
 static void test_rpc() {
     // The example from the specification.
     auto wifi = rpc("\x01\x1e\x0cMyWirelessAP\x10mysecurepassword"s);
@@ -85,6 +117,13 @@ static void test_rpc() {
 
     CHECK(rpc("\x03\x00"s)->command == Command::DeviceInfo);
     CHECK(rpc("\x63\x00"s));  // unknown, but well formed
+
+    CHECK(rpc("\x63\x01\x00"s));  // and its payload is unknown too
+
+    // These take no payload.
+    CHECK(!rpc("\x02\x01\x00"s));
+    CHECK(!rpc("\x03\x01\x00"s));
+    CHECK(!rpc("\x04\x01\x00"s));
 
     CHECK(!rpc(""));
     CHECK(!rpc("\x02"));
@@ -124,6 +163,8 @@ static void test_setup_ssid() {
 
 int main() {
     test_parser();
+    test_wipe();
+    test_printable();
     test_rpc();
     test_build();
     test_setup_ssid();

@@ -30,10 +30,10 @@ class Parser {
     enum class Result { Incomplete, Frame, BadChecksum };
 
     Result push(uint8_t byte);
-    void reset() {
-        position_ = 0;
-    }
-    // Valid after push() returns Frame, until the next push().
+    // Also wipes the data, which may be a password. Call it once a result has been handled, and
+    // when a frame stops halfway.
+    void reset();
+    // Valid after push() returns Frame, until the next push() or reset().
     Type type() const {
         return static_cast<Type>(type_);
     }
@@ -46,7 +46,7 @@ class Parser {
     uint8_t checksum_ = 0;
     uint8_t type_ = 0;
     uint8_t length_ = 0;
-    std::array<uint8_t, 255> data_;
+    std::array<uint8_t, 255> data_ = {};
 };
 
 struct Rpc {
