@@ -192,6 +192,8 @@ uint64_t pins_reserved_at_startup() {
     }
 #if CONFIG_IDF_TARGET_ESP32S3 && CONFIG_SPIRAM_MODE_OCT
     pins |= 0x1fULL << 33;  // ESP-IDF reserves GPIO33-37 for octal flash, but not for octal PSRAM
+    static_assert(CONFIG_LC_DEFAULT_LED_PIN < 33 || CONFIG_LC_DEFAULT_LED_PIN > 37,
+                  "LC_DEFAULT_LED_PIN is used by octal PSRAM");
 #endif
     return pins;
 }
