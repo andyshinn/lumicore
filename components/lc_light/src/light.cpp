@@ -40,9 +40,20 @@ Shared shared;
 struct StartArgs {
     DeviceConfig config;
     CRGB* pixels = nullptr;
-    TaskHandle_t caller = nullptr;
 };
 StartArgs start_args;
+
+// Result of the first frame. begin() may give up waiting, and its task may be gone by the time the
+// render task has the answer, so neither refers to the other.
+enum class Start : uint8_t { Pending, Running, Failed, TimedOut };
+std::atomic<Start> start_result{Start::Pending};
+StaticSemaphore_t start_done_storage;
+SemaphoreHandle_t start_done = xSemaphoreCreateBinaryStatic(&start_done_storage);
+
+bool settle_start(Start result) {
+    Start expected = Start::Pending;
+    return start_result.compare_exchange_strong(expected, result);
+}
 
 fl::EOrder to_fastled(ColorOrder order) {
     switch (order) {
@@ -183,20 +194,28 @@ class FrameClock {
     uint32_t frames_ = 0;
 };
 
+// Output stays off until a reboot. The task is kept, because a late LED interrupt may still notify
+// it, and the gate is open, so flash writes carry on.
+[[noreturn]] void stop_output() {
+    shared.fps = 0;
+    for (;;) {
+        vTaskSuspend(nullptr);
+    }
+}
+
 void render_task(void*) {
     static Renderer renderer(start_args);
-    const bool started = renderer.render_frame();
-    if (started) {
-        ESP_LOGI(TAG,
-                 "%u LEDs on GPIO%d, FastLED driver %s",
-                 start_args.config.led_count,
-                 start_args.config.data_pin,
-                 renderer.driver_name());
+    const bool first_sent = renderer.render_frame();
+    const bool settled = settle_start(first_sent ? Start::Running : Start::Failed);
+    xSemaphoreGive(start_done);
+    if (!first_sent || !settled) {
+        stop_output();
     }
-    xTaskNotify(start_args.caller, started ? ESP_OK : ESP_FAIL, eSetValueWithOverwrite);
-    if (!started) {
-        vTaskSuspend(nullptr);  // begin() deletes this task
-    }
+    ESP_LOGI(TAG,
+             "%u LEDs on GPIO%d, FastLED driver %s",
+             start_args.config.led_count,
+             start_args.config.data_pin,
+             renderer.driver_name());
 
     esp_task_wdt_add(nullptr);
     FrameClock clock;
@@ -207,8 +226,13 @@ void render_task(void*) {
             continue;
         }
         clock.frame_started();
-        renderer.render_frame();
+        const bool sent = renderer.render_frame();
         shared.gate.end_frame();
+        if (!sent) {
+            ESP_LOGE(TAG, "A frame was not sent. LED output is off until a restart");
+            esp_task_wdt_delete(nullptr);
+            stop_output();
+        }
         clock.wait_for_next();
     }
 }
@@ -227,6 +251,14 @@ esp_err_t Light::begin(const DeviceConfig& config, const LightState& state) {
     if (config.led_count == 0 || config.led_count > kMaxPixels || !usable_pin(config.data_pin)) {
         return ESP_ERR_INVALID_ARG;
     }
+#if CONFIG_IDF_TARGET_ESP32S3
+    if (config.pixel_type == PixelType::Apa102) {
+        // FastLED's LCD_SPI driver rebuilds its panel IO inside an interrupt for longer frames, and
+        // also drives GPIO0 and GPIO21. A real SPI backend is planned for M8.
+        ESP_LOGE(TAG, "APA102 is not supported on the ESP32-S3 yet");
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+#endif
     if (config.pixel_type == PixelType::Apa102 &&
         (!usable_pin(config.clock_pin) || config.clock_pin == config.data_pin)) {
         return ESP_ERR_INVALID_ARG;
@@ -234,31 +266,27 @@ esp_err_t Light::begin(const DeviceConfig& config, const LightState& state) {
 
     shared.state = state;
     start_args.config = config;
-    start_args.caller = xTaskGetCurrentTaskHandle();
     start_args.pixels = new (std::nothrow) CRGB[config.led_count];
     if (start_args.pixels == nullptr) {
         return ESP_ERR_NO_MEM;
     }
 
-    TaskHandle_t task = nullptr;
-    xTaskNotifyStateClear(nullptr);
     if (xTaskCreatePinnedToCore(render_task,
                                 "render",
                                 kStackBytes,
                                 nullptr,
                                 kPriority,
-                                &task,
+                                nullptr,
                                 kCore) != pdPASS) {
         delete[] start_args.pixels;
         start_args.pixels = nullptr;
         return ESP_ERR_NO_MEM;
     }
-    uint32_t result = ESP_ERR_TIMEOUT;
-    xTaskNotifyWait(0, 0, &result, pdMS_TO_TICKS(kFirstFrameTimeoutMs));
-    if (result != ESP_OK) {
-        vTaskDelete(task);  // FastLED still refers to the pixels, so they are not freed
+    xSemaphoreTake(start_done, pdMS_TO_TICKS(kFirstFrameTimeoutMs));
+    if (settle_start(Start::TimedOut)) {
+        return ESP_ERR_TIMEOUT;
     }
-    return result;
+    return start_result == Start::Running ? ESP_OK : ESP_FAIL;
 }
 
 void Light::set_state(const LightState& state) {
