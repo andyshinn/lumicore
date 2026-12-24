@@ -4,9 +4,14 @@ cmake_minimum_required(VERSION 3.22)
 # that holds a path of the local machine, so the lock file would only work where it was made.
 include(FetchContent)
 set(fastled_dir ${CMAKE_BINARY_DIR}/_deps/FastLED)  # the folder name is the component name
+set(fastled_timestamps)
+if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.24)  # older versions read the option as another URL
+    set(fastled_timestamps DOWNLOAD_EXTRACT_TIMESTAMP FALSE)
+endif()
 FetchContent_Populate(fastled QUIET
     URL https://github.com/FastLED/FastLED/archive/5e831b8203bc9237394f7f5b01b1a2ca40740e81.tar.gz
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    TLS_VERIFY TRUE  # off by default before CMake 3.31
+    ${fastled_timestamps}
     SOURCE_DIR ${fastled_dir}
     BINARY_DIR ${CMAKE_BINARY_DIR}/_deps/fastled-build
     SUBBUILD_DIR ${CMAKE_BINARY_DIR}/_deps/fastled-subbuild)
