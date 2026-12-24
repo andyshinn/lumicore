@@ -1,0 +1,5 @@
+dependencies:
+  espressif/mdns: "~1.16.1"
+  flexifi:
+    git: https://github.com/andyshinn/flexifi.git
+    version: 3e12be1bc241d1f75d7f3badb7f97d40c5d8da4e  # esp-idf branch

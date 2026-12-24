@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    name: Host tests and formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: cmake -S test/host -B build_host && cmake --build build_host
+      - run: ctest --test-dir build_host --output-on-failure
+      - run: |
+          pipx install clang-format==23.1.8
+          scripts/lint.sh
+
+  firmware:
+    name: Firmware (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32, esp32s3]
+    steps:
+      - uses: actions/checkout@v7
+      # Container jobs skip the image's entrypoint, which would have activated ESP-IDF.
+      - shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          scripts/idf.sh ${{ matrix.target }} build

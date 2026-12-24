@@ -1,0 +1,54 @@
+dependencies:
+  bblanchon/arduinojson:
+    component_hash: 5e6aff2bc5bc988b36c8e90c01e637495ee895ad3af93911860c21ec6da79b6a
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 7.4.3
+  espressif/mdns:
+    component_hash: 29c9a54a0ac5bc47ef6bc6fad0e25562e93e4daba858a9742b7a8e3c3077503f
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.16.1
+  flexifi:
+    component_hash: 0e95f2090aed95a2d1056051448c963e447d515811adce3afca2f8f851418cde
+    dependencies:
+    - name: idf
+      version: '>=6.1'
+    source:
+      git: https://github.com/andyshinn/flexifi.git
+      path: .
+      type: git
+    targets:
+    - esp32
+    - esp32s3
+    version: 3e12be1bc241d1f75d7f3badb7f97d40c5d8da4e
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+  joltwallet/littlefs:
+    component_hash: e1a0f4a6adf821759cb34703a91107bbdce5d7ff6f4728f40ab012bb87842974
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.23.1
+direct_dependencies:
+- bblanchon/arduinojson
+- espressif/mdns
+- flexifi
+- idf
+- joltwallet/littlefs
+manifest_hash: fa21c66378b6226883aab91d0295571733b2bcb98004db25e5d2b97854c447fc
+target: esp32
+version: 3.0.0

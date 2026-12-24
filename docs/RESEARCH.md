@@ -1,3 +1,5 @@
+> **Superseded by [DESIGN.md](DESIGN.md).** This is the original PlatformIO/Arduino research, kept for history. Several claims here are wrong.
+
 # ESP32 RGB LED Firmware Development Guide
 
 **A comprehensive planning resource for creating HTTP API-driven RGB LED firmware with FastLED, dual-core processing, and LUA scripting capabilities.**

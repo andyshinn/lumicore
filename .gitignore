@@ -1,4 +1,12 @@
-.pio
+build/
+build_*/
+managed_components/
+sdkconfig
+sdkconfig.old
+sdkconfig.esp32
+sdkconfig.esp32s3
+compile_commands.json
+.cache/
 .vscode
 .claude
-compile_commands.json
+__pycache__/
