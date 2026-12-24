@@ -1,6 +1,7 @@
 #include "config_codec.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iterator>
 
@@ -36,8 +37,8 @@ bool valid_hostname(const std::string& name) {
            });
 }
 
-bool usable(int pin) {
-    return pin_use(pin) != PinUse::Unusable;
+bool usable(int pin, uint64_t reserved) {
+    return pin_use(pin) != PinUse::Unusable && !(reserved >> pin & 1);
 }
 
 // Reads fields into a value that already holds its defaults.
@@ -62,6 +63,9 @@ class Reader {
     void read(const char* key, T& out, int min, int max) {
         if (JsonVariantConst value = doc_[key]; check(value.is<double>())) {
             const double number = value.as<double>();
+            if (!check(std::trunc(number) == number)) {
+                return;
+            }
             const double limited = std::clamp<double>(number, min, max);
             check(limited == number);
             out = static_cast<T>(limited);
@@ -107,7 +111,7 @@ std::string serialize(const JsonDocument& doc) {
 
 }  // namespace
 
-const char* config_error(const DeviceConfig& config) {
+const char* config_error(const DeviceConfig& config, uint64_t reserved) {
     if (!valid_device_name(config.device_name)) {
         return "device_name";
     }
@@ -120,11 +124,11 @@ const char* config_error(const DeviceConfig& config) {
     if (static_cast<size_t>(config.color_order) >= std::size(kColorOrders)) {
         return "color_order";
     }
-    if (!usable(config.data_pin)) {
+    if (!usable(config.data_pin, reserved)) {
         return "data_pin";
     }
     const bool needs_clock = config.pixel_type == PixelType::Apa102;
-    if ((needs_clock || config.clock_pin != -1) && !usable(config.clock_pin)) {
+    if ((needs_clock || config.clock_pin != -1) && !usable(config.clock_pin, reserved)) {
         return "clock_pin";
     }
     if (needs_clock && config.clock_pin == config.data_pin) {
@@ -141,7 +145,7 @@ LightState clamped(LightState state) {
     return state;
 }
 
-bool parse(const std::string& json, DeviceConfig& out) {
+bool parse(const std::string& json, DeviceConfig& out, uint64_t reserved) {
     out = {};
     Reader reader(json);
     if (!reader.ok()) {
@@ -155,10 +159,10 @@ bool parse(const std::string& json, DeviceConfig& out) {
     reader.read("clock_pin", out.clock_pin, -1, 255);
     reader.read("led_count", out.led_count, 1, kMaxPixels);
 
-    if (!reader.check(usable(out.data_pin))) {
+    if (!reader.check(usable(out.data_pin, reserved))) {
         out.data_pin = DeviceConfig{}.data_pin;
     }
-    if (out.clock_pin != -1 && !reader.check(usable(out.clock_pin))) {
+    if (out.clock_pin != -1 && !reader.check(usable(out.clock_pin, reserved))) {
         out.clock_pin = -1;
     }
     // There is no default clock pin, so without a usable one the pixel type cannot be kept.

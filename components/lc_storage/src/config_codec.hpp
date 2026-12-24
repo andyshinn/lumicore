@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 
 #include "lc_core/types.hpp"
@@ -29,14 +30,16 @@ constexpr PinUse pin_use(int pin) {
     return strapping ? PinUse::Strapping : PinUse::Ok;
 }
 
-// The JSON key of the first value that cannot work, or nullptr if all can.
-const char* config_error(const DeviceConfig& config);
-LightState clamped(LightState state);
+// In both functions below, reserved is a bit mask of pins this board needs for something else.
 
-// Always produce usable values: numbers are clamped, anything else falls back to its default.
+// The JSON key of the first value that cannot work, or nullptr if all can.
+const char* config_error(const DeviceConfig& config, uint64_t reserved = 0);
+// Always produce usable values: whole numbers are clamped, anything else falls back to its default.
 // False if the text did not hold a complete set of valid values.
-bool parse(const std::string& json, DeviceConfig& out);
+bool parse(const std::string& json, DeviceConfig& out, uint64_t reserved = 0);
 bool parse(const std::string& json, LightState& out);
+
+LightState clamped(LightState state);
 
 // Empty if out of memory.
 std::string to_json(const DeviceConfig& config);

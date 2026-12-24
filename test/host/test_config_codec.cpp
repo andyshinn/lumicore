@@ -3,6 +3,7 @@
 #include <string>
 
 #include "config_codec.hpp"
+#include "saved.hpp"
 
 using namespace lumicore;
 
@@ -142,12 +143,12 @@ static void test_repair_per_field() {
         CHECK(!parse(std::string(R"({"led_count":)") + count + "}", config));
         CHECK(config.led_count == kMaxPixels);
     }
-    for (const char* count : {"true", "null", "\"12\"", "{}"}) {
+    for (const char* count : {"13.9", "-0.5", "1000.5", "true", "null", "\"12\"", "{}"}) {
         CHECK(!parse(std::string(R"({"led_count":)") + count + "}", config));
         CHECK(config.led_count == CONFIG_LC_DEFAULT_LED_COUNT);
     }
 
-    for (const char* clock : {"-1", "13", "28", "99", "\"14\""}) {
+    for (const char* clock : {"-1", "13", "28", "99", "14.5", "\"14\""}) {
         const std::string json =
             std::string(R"({"pixel_type":"apa102","data_pin":13,"clock_pin":)") + clock + "}";
         CHECK(!parse(json, config));
@@ -157,7 +158,49 @@ static void test_repair_per_field() {
     }
 }
 
+static void test_reserved_pins() {
+    const DeviceConfig config = apa102();
+    const std::string json = to_json(config);
+    DeviceConfig loaded;
+
+    CHECK(config_error(config, 1ULL << 15) == nullptr);
+    CHECK(parse(json, loaded, 1ULL << 15));
+    CHECK(loaded == config);
+
+    CHECK(std::string(config_error(config, 1ULL << 13)) == "data_pin");
+    CHECK(!parse(json, loaded, 1ULL << 13));
+    CHECK(loaded.data_pin == CONFIG_LC_DEFAULT_LED_PIN);
+    CHECK(loaded.pixel_type == PixelType::Apa102 && loaded.clock_pin == 14);
+
+    CHECK(std::string(config_error(config, 1ULL << 14)) == "clock_pin");
+    CHECK(!parse(json, loaded, 1ULL << 14));
+    CHECK(loaded.pixel_type == PixelType::Ws2812 && loaded.clock_pin == -1);
+}
+
+static void test_dirty_tracking() {
+    Saved<int> saved{"", ""};
+    saved.set(0);
+    CHECK(saved.dirty);  // nothing on flash yet, so even the default is written
+    saved.written(0);
+    CHECK(!saved.dirty);
+
+    saved.set(200);
+    CHECK(saved.dirty);
+    saved.set(0);
+    CHECK(!saved.dirty);
+
+    // Set back to the old value while 200 is being written.
+    saved.written(200);
+    CHECK(saved.dirty);
+    saved.written(0);
+    CHECK(!saved.dirty);
+}
+
 static void test_state_clamping() {
+    LightState fraction;
+    CHECK(!parse(R"({"on":true,"brightness":99.5,"target_fps":30})", fraction));
+    CHECK((fraction == LightState{.on = true, .brightness = 128, .target_fps = 30}));
+
     LightState state;
     CHECK(!parse(R"({"on":false,"brightness":300,"target_fps":0})", state));
     CHECK((state == LightState{.on = false, .brightness = 255, .target_fps = kMinFps}));
@@ -173,6 +216,8 @@ int main() {
     test_round_trip();
     test_broken_files();
     test_repair_per_field();
+    test_reserved_pins();
+    test_dirty_tracking();
     test_state_clamping();
     printf("%s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
