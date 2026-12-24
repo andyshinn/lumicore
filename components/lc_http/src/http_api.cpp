@@ -118,10 +118,13 @@ std::optional<ApiError> framing_error(httpd_req_t* req) {
     if (httpd_req_get_hdr_value_len(req, "Transfer-Encoding") > 0)
         return ApiError{"411 Length Required", "length_required", "send a Content-Length header"};
     // It also cuts the length to 32 bits, so compare with the header itself.
-    char text[24];
-    const esp_err_t err = httpd_req_get_hdr_value_str(req, "Content-Length", text, sizeof(text));
-    if (err != ESP_ERR_NOT_FOUND &&
-        (err != ESP_OK || strtoull(text, nullptr, 10) != req->content_len))
+    // Its length is checked first because ESP-IDF does not report a value cut short by one byte.
+    char text[24] = "0";
+    const size_t length = httpd_req_get_hdr_value_len(req, "Content-Length");
+    if (length > 0 && length < sizeof(text))
+        httpd_req_get_hdr_value_str(req, "Content-Length", text, sizeof(text));
+    if (length >= sizeof(text) || text[strspn(text, "0123456789")] != '\0' ||
+        strtoull(text, nullptr, 10) != req->content_len)
         return ApiError{"413 Content Too Large", "body_too_large", "body is too large"};
     return std::nullopt;
 }
