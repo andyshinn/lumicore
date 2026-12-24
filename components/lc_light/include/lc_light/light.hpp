@@ -8,7 +8,7 @@ namespace lumicore {
 // Owns the render task (core 1) and the LED output. FastLED stays private to this component.
 // All methods except begin() are safe to call from any task.
 class Light {
-  public:
+   public:
     esp_err_t begin(const DeviceConfig& config, const LightState& state);
 
     void set_state(const LightState& state);
