@@ -43,6 +43,8 @@ patch 400 "$(error out_of_range '"target_fps"')" '{"target_fps":0}'
 patch 400 "$(error invalid_type '"on"')" '{"on":1}'
 patch 400 "$(error invalid_type '"brightness"')" '{"brightness":"10"}'
 patch 400 "$(error unknown_key '"bri"')" '{"brightness":99,"bri":1}'
+patch 400 "$(error unknown_key '""')" '{"":1}'
+patch 400 "$(error unknown_key '"a\u0000b"')" '{"a\u0000b":1}'
 patch 400 "$(error invalid_type)" '[]'
 patch 400 "$(error invalid_json)" '{"on":'
 patch 400 "$(error invalid_json)" '{"on":true} extra'
@@ -50,7 +52,11 @@ patch 400 "$(error empty_body)" ''
 patch 413 "$(error body_too_large)" "$(printf '%1025s' '')"
 check 411 "$(error length_required)" -X PATCH -H 'Transfer-Encoding: chunked' -d '{"on":true}' "$base/state"
 check 408 "$(error timeout)" -X PATCH -H 'Content-Length: 50' -d '{"on":' "$base/state"
+check 413 "$(error body_too_large)" -X PATCH -H 'Content-Length: 4294967308' -d '{"on":true} ' "$base/state"
 check 200 '. == {on: false, brightness: 20, target_fps: 30}' "$base/state"
+# A body that never finishes must not hold the server (the response comes first).
+check 200 .version -X GET -H 'Content-Length: 50' -d x "$base/info"
+check 404 "$(error not_found)" -H 'Content-Length: 50' -d x "$base/nope"
 
 check 404 "$(error not_found)" "$base/nope"
 check 405 "$(error method_not_allowed)" -X DELETE "$base/state"

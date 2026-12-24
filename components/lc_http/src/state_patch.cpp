@@ -25,18 +25,23 @@ struct BodyReader {
     }
 };
 
+// With its length, because a key can contain an escaped NUL.
+std::string key_text(JsonPairConst field) {
+    return {field.key().c_str(), field.key().size()};
+}
+
 template <typename T>
 std::optional<ApiError> read_int(JsonPairConst field, int lo, int hi, T& out) {
     const JsonVariantConst value = field.value();
     if (!value.is<int64_t>() && !value.is<uint64_t>())
-        return ApiError{kBadRequest, "invalid_type", "must be an integer", field.key().c_str()};
+        return ApiError{kBadRequest, "invalid_type", "must be an integer", key_text(field)};
     // A value too large for int64_t reads as 0 from as<int64_t>(), so test the type too.
     const int64_t number = value.as<int64_t>();
     if (!value.is<int64_t>() || number < lo || number > hi)
         return ApiError{kBadRequest,
                         "out_of_range",
                         "must be from " + std::to_string(lo) + " to " + std::to_string(hi),
-                        field.key().c_str()};
+                        key_text(field)};
     out = static_cast<T>(number);
     return std::nullopt;
 }
@@ -48,18 +53,17 @@ std::optional<ApiError> apply_state_patch(std::string_view body, LightState& sta
     BodyReader reader{body};
     const DeserializationError err = deserializeJson(doc, reader);
     if (err == DeserializationError::EmptyInput)
-        return ApiError{kBadRequest, "empty_body", "request body is empty", ""};
+        return ApiError{kBadRequest, "empty_body", "request body is empty"};
     if (err == DeserializationError::NoMemory)
-        return ApiError{"503 Service Unavailable", "out_of_memory", "not enough memory", ""};
+        return ApiError{"503 Service Unavailable", "out_of_memory", "not enough memory"};
     if (err)
         return ApiError{kBadRequest,
                         "invalid_json",
-                        std::string("body is not valid JSON: ") + err.c_str(),
-                        ""};
+                        std::string("body is not valid JSON: ") + err.c_str()};
     if (!doc.is<JsonObjectConst>())
-        return ApiError{kBadRequest, "invalid_type", "body must be a JSON object", ""};
+        return ApiError{kBadRequest, "invalid_type", "body must be a JSON object"};
     if (reader.rest.find_first_not_of(" \t\r\n") != std::string_view::npos)
-        return ApiError{kBadRequest, "invalid_json", "unexpected data after the JSON object", ""};
+        return ApiError{kBadRequest, "invalid_json", "unexpected data after the JSON object"};
 
     LightState next = state;
     for (JsonPairConst field : doc.as<JsonObjectConst>()) {
@@ -74,7 +78,7 @@ std::optional<ApiError> apply_state_patch(std::string_view body, LightState& sta
         } else if (field.key() == "target_fps") {
             error = read_int(field, kMinFps, kMaxFps, next.target_fps);
         } else {
-            error = ApiError{kBadRequest, "unknown_key", "unknown field", field.key().c_str()};
+            error = ApiError{kBadRequest, "unknown_key", "unknown field", key_text(field)};
         }
         if (error)
             return error;

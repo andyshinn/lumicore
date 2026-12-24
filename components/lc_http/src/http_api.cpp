@@ -2,13 +2,16 @@
 
 #include <ArduinoJson.h>
 
+#include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "esp_chip_info.h"
 #include "esp_flash.h"
+#include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "lwip/sockets.h"
@@ -18,11 +21,11 @@ namespace lumicore {
 namespace {
 
 constexpr size_t kMaxBody = 1024;
-constexpr int64_t kBodyTimeoutUs = 5'000'000;
-// After an error the server reads the rest of the body to keep the connection usable. Above this
-// size it is cheaper to close it.
-constexpr size_t kMaxDiscard = 65536;
+// One task serves every connection, so these bound how long one client can hold it.
+constexpr int64_t kBodyTimeoutUs = 2'000'000;
+constexpr int64_t kDrainTimeoutUs = 500'000;
 
+constexpr char TAG[] = "http_api";
 constexpr char kInfoUri[] = "/api/v1/info";
 constexpr char kStateUri[] = "/api/v1/state";
 constexpr char kConfigUri[] = "/api/v1/config";
@@ -59,11 +62,87 @@ esp_err_t send_error(httpd_req_t* req, const ApiError& error) {
     JsonObject object = doc["error"].to<JsonObject>();
     object["code"] = error.code;
     object["message"] = error.message;
-    if (!error.key.empty())
-        object["key"] = error.key;
+    if (error.key)
+        object["key"] = *error.key;
     httpd_resp_set_status(req, error.status);
-    const esp_err_t err = send_json(req, doc);
-    return req->content_len > kMaxDiscard ? ESP_FAIL : err;
+    return send_json(req, doc);
+}
+
+// httpd_req_recv() with a deadline instead of the server's fixed timeout for each call.
+int recv_until(httpd_req_t* req, char* out, size_t size, int64_t deadline) {
+    const int64_t left = deadline - esp_timer_get_time();
+    if (left < 1000)  // less than lwIP's 1 ms resolution would mean "no timeout"
+        return HTTPD_SOCK_ERR_TIMEOUT;
+    const int fd = httpd_req_to_sockfd(req);
+    timeval usual = {};
+    socklen_t length = sizeof(usual);
+    if (getsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &usual, &length) != 0)
+        return HTTPD_SOCK_ERR_FAIL;
+    const timeval limit = {.tv_sec = static_cast<time_t>(left / 1'000'000),
+                           .tv_usec = static_cast<suseconds_t>(left % 1'000'000)};
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof(limit));
+    const int n = httpd_req_recv(req, out, size);
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &usual, sizeof(usual));
+    return n;
+}
+
+// Call after responding. Reads what is left of the body so the connection can be reused, or
+// closes it if that takes too long. The server's own cleanup has no total time limit.
+esp_err_t drain(httpd_req_t* req) {
+    if (req->content_len == 0)
+        return ESP_OK;
+    const int64_t deadline = esp_timer_get_time() + kDrainTimeoutUs;
+    char discard[256];
+    int n;
+    do {
+        n = recv_until(req, discard, sizeof(discard), deadline);
+    } while (n > 0);
+    return n == 0 ? ESP_OK : ESP_FAIL;
+}
+
+// Call after responding. Closing with unread input resets the connection, and the client may lose
+// the response, so first discard what has already arrived.
+esp_err_t close_connection(httpd_req_t* req) {
+    char discard[128];
+    for (int i = 0; i < 64; i++) {
+        if (recv(httpd_req_to_sockfd(req), discard, sizeof(discard), MSG_DONTWAIT) <= 0)
+            break;
+    }
+    return ESP_FAIL;
+}
+
+// Where the body ends must be known to find the next request. Call before responding, because the
+// headers are gone afterwards.
+std::optional<ApiError> framing_error(httpd_req_t* req) {
+    // The server does not decode chunked bodies.
+    if (httpd_req_get_hdr_value_len(req, "Transfer-Encoding") > 0)
+        return ApiError{"411 Length Required", "length_required", "send a Content-Length header"};
+    // It also cuts the length to 32 bits, so compare with the header itself.
+    char text[24];
+    const esp_err_t err = httpd_req_get_hdr_value_str(req, "Content-Length", text, sizeof(text));
+    if (err != ESP_ERR_NOT_FOUND &&
+        (err != ESP_OK || strtoull(text, nullptr, 10) != req->content_len))
+        return ApiError{"413 Content Too Large", "body_too_large", "body is too large"};
+    return std::nullopt;
+}
+
+// Every route goes through here. The route's handler is in user_ctx.
+esp_err_t handle_route(httpd_req_t* req) {
+    if (const auto error = framing_error(req)) {
+        send_error(req, *error);
+        return close_connection(req);
+    }
+    const auto handler = reinterpret_cast<esp_err_t (*)(httpd_req_t*)>(req->user_ctx);
+    const esp_err_t err = handler(req);
+    return err == ESP_OK ? drain(req) : err;
+}
+
+esp_err_t reject_route(httpd_req_t* req, const ApiError& error) {
+    const bool reusable = !framing_error(req);
+    const esp_err_t err = send_error(req, error);
+    if (!reusable)
+        return close_connection(req);
+    return err == ESP_OK ? drain(req) : err;
 }
 
 esp_err_t send_state(httpd_req_t* req, const LightState& state) {
@@ -152,26 +231,19 @@ esp_err_t get_state(httpd_req_t* req) {
 }
 
 esp_err_t patch_state(httpd_req_t* req) {
-    // The server does not decode chunked bodies and would read them as the next request.
-    if (httpd_req_get_hdr_value_len(req, "Transfer-Encoding") > 0) {
-        send_error(req,
-                   {"411 Length Required", "length_required", "send a Content-Length header", ""});
-        return ESP_FAIL;
-    }
     if (req->content_len > kMaxBody)
         return send_error(req,
                           {"413 Content Too Large",
                            "body_too_large",
-                           "body is limited to " + std::to_string(kMaxBody) + " bytes",
-                           ""});
+                           "body is limited to " + std::to_string(kMaxBody) + " bytes"});
 
     std::string body(req->content_len, '\0');
     const int64_t deadline = esp_timer_get_time() + kBodyTimeoutUs;
     for (size_t received = 0; received < body.size();) {
-        const int n = httpd_req_recv(req, body.data() + received, body.size() - received);
-        if (n == HTTPD_SOCK_ERR_TIMEOUT || (n > 0 && esp_timer_get_time() > deadline)) {
-            send_error(req, {"408 Request Timeout", "timeout", "body did not arrive in time", ""});
-            return ESP_FAIL;
+        const int n = recv_until(req, body.data() + received, body.size() - received, deadline);
+        if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+            send_error(req, {"408 Request Timeout", "timeout", "body did not arrive in time"});
+            return close_connection(req);
         }
         if (n <= 0)
             return ESP_FAIL;
@@ -194,44 +266,39 @@ esp_err_t preflight(httpd_req_t* req) {
 }
 
 esp_err_t not_found(httpd_req_t* req, httpd_err_code_t) {
-    return send_error(req, {"404 Not Found", "not_found", "no such resource", ""});
+    return reject_route(req, {"404 Not Found", "not_found", "no such resource"});
 }
 
 esp_err_t method_not_allowed(httpd_req_t* req, httpd_err_code_t) {
     if (const char* methods = allowed_methods(req->uri))
         httpd_resp_set_hdr(req, "Allow", methods);
-    return send_error(
+    return reject_route(
         req,
-        {"405 Method Not Allowed", "method_not_allowed", "method not supported here", ""});
+        {"405 Method Not Allowed", "method_not_allowed", "method not supported here"});
 }
 
 // Requests the server rejects before routing. The connection cannot be reused after these.
 esp_err_t rejected(httpd_req_t* req, httpd_err_code_t code) {
-    ApiError error{"400 Bad Request", "bad_request", "malformed HTTP request", ""};
+    ApiError error{"400 Bad Request", "bad_request", "malformed HTTP request"};
     if (code == HTTPD_408_REQ_TIMEOUT)
-        error = {"408 Request Timeout", "timeout", "request did not arrive in time", ""};
+        error = {"408 Request Timeout", "timeout", "request did not arrive in time"};
     else if (code == HTTPD_414_URI_TOO_LONG)
-        error = {"414 URI Too Long", "uri_too_long", "URI is too long", ""};
+        error = {"414 URI Too Long", "uri_too_long", "URI is too long"};
     else if (code == HTTPD_431_REQ_HDR_FIELDS_TOO_LARGE)
-        error = {"431 Request Header Fields Too Large",
-                 "headers_too_large",
-                 "headers too long",
-                 ""};
+        error = {"431 Request Header Fields Too Large", "headers_too_large", "headers too long"};
     else if (code == HTTPD_500_INTERNAL_SERVER_ERROR)
-        error = {"500 Internal Server Error", "internal_error", "internal server error", ""};
+        error = {"500 Internal Server Error", "internal_error", "internal server error"};
     else if (code == HTTPD_501_METHOD_NOT_IMPLEMENTED)
-        error = {"501 Not Implemented", "method_not_implemented", "unknown HTTP method", ""};
+        error = {"501 Not Implemented", "method_not_implemented", "unknown HTTP method"};
     else if (code == HTTPD_505_VERSION_NOT_SUPPORTED)
-        error = {"505 HTTP Version Not Supported", "http_version", "use HTTP/1.1", ""};
+        error = {"505 HTTP Version Not Supported", "http_version", "use HTTP/1.1"};
     send_error(req, error);
+    return close_connection(req);
+}
 
-    // Closing with unread input resets the connection, and the client may lose the response.
-    char discard[128];
-    for (int i = 0; i < 64; i++) {
-        if (recv(httpd_req_to_sockfd(req), discard, sizeof(discard), MSG_DONTWAIT) <= 0)
-            break;
-    }
-    return ESP_FAIL;
+void install_404(void* server) {
+    httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
+    httpd_register_err_handler(server, HTTPD_405_METHOD_NOT_ALLOWED, method_not_allowed);
 }
 
 }  // namespace
@@ -258,7 +325,8 @@ esp_err_t http_api_start(httpd_handle_t server, ApiDeps api_deps) {
         httpd_uri_t uri = {};
         uri.uri = route.uri;
         uri.method = route.method;
-        uri.handler = route.handler;
+        uri.handler = handle_route;
+        uri.user_ctx = reinterpret_cast<void*>(route.handler);
         if (esp_err_t err = httpd_register_uri_handler(server, &uri); err != ESP_OK)
             return err;
     }
@@ -276,10 +344,11 @@ esp_err_t http_api_start(httpd_handle_t server, ApiDeps api_deps) {
 }
 
 esp_err_t http_api_install_404(httpd_handle_t server) {
-    esp_err_t err = httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, not_found);
+    // On the server task, because it may be using the handlers now.
+    const esp_err_t err = httpd_queue_work(server, install_404, server);
     if (err != ESP_OK)
-        return err;
-    return httpd_register_err_handler(server, HTTPD_405_METHOD_NOT_ALLOWED, method_not_allowed);
+        ESP_LOGE(TAG, "could not install the 404 handler: %s", esp_err_to_name(err));
+    return err;
 }
 
 }  // namespace lumicore

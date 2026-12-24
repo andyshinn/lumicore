@@ -13,7 +13,7 @@ struct ApiError {
     const char* status;  // HTTP status line
     const char* code;    // stable, for programs
     std::string message;
-    std::string key;  // the offending field, or empty
+    std::optional<std::string> key = std::nullopt;  // the offending field, if there is one
 };
 
 // Applies a PATCH /state body. On error `state` is unchanged.
