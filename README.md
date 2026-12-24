@@ -8,8 +8,7 @@ has the design, the milestones, and what is deferred.
 ## Build
 
 Install [ESP-IDF 6.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/).
-Flexifi, the Wi-Fi setup portal, is not published for ESP-IDF yet, so check out its `esp-idf`
-branch and set `FLEXIFI_PATH` to that folder.
+The first build downloads the other dependencies.
 
 ```bash
 scripts/idf.sh esp32 build                          # or esp32s3

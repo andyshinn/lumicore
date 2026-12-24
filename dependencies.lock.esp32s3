@@ -33,6 +33,19 @@ dependencies:
       registry_url: https://components.espressif.com/
       type: service
     version: 1.16.1
+  flexifi:
+    component_hash: 0e95f2090aed95a2d1056051448c963e447d515811adce3afca2f8f851418cde
+    dependencies:
+    - name: idf
+      version: '>=6.1'
+    source:
+      git: https://github.com/andyshinn/flexifi.git
+      path: .
+      type: git
+    targets:
+    - esp32
+    - esp32s3
+    version: 3e12be1bc241d1f75d7f3badb7f97d40c5d8da4e
   idf:
     source:
       type: idf
@@ -51,8 +64,9 @@ direct_dependencies:
 - FastLED
 - bblanchon/arduinojson
 - espressif/mdns
+- flexifi
 - idf
 - joltwallet/littlefs
-manifest_hash: 7b3d8a2672738480c5d224007c7eb8241292132b297125e47e17c0ef3768c444
+manifest_hash: 89b532152b41b05b23df0bd174ed05d0027ea2d4967a6e469891f0210b830a51
 target: esp32s3
 version: 3.0.0

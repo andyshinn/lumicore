@@ -20,7 +20,8 @@ scripts/with-board.sh scripts/idf.sh esp32 -p /dev/cu.usbserial-410 flash
 - Build one chip at a time the first time: both share `managed_components/`.
 - Always use `scripts/with-board.sh` for the test board, because other threads share it. Keep each
   hold short. `idf.py monitor` needs a TTY; read the port from a script instead.
-- Until Flexifi's ESP-IDF branch is published, set `FLEXIFI_PATH` to a checkout of it.
+- Flexifi is pinned by SHA in `components/lc_net/idf_component.yml`. To try a local checkout, add
+  `override_path` there; do not commit that.
 
 ## Layout
 

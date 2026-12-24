@@ -467,8 +467,6 @@ Every script ported from another project carries its origin and licence in the m
 ## 9. Open items
 
 - **Licence text.** D7 says permissive; the repository has no `LICENSE`. MIT is assumed.
-- **Flexifi's ESP-IDF branch** must be pushed and pinned by SHA. Until then builds find it through
-  the `FLEXIFI_PATH` environment variable, so M0's "fresh clone builds" is not met.
 - **OTA on 4 MB boards.** The smaller IDF image may leave room for two app slots. Decide after M3,
   when the size with Lua is known; the partition table cannot be changed over the air.
 - **Factory reset.** Needed to recover from a corrupted file system without a cable.

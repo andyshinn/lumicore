@@ -8,11 +8,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Flexifi's ESP-IDF branch is not published yet, so the firmware job fails until it is.
-  # Then pin this to a commit SHA.
-  FLEXIFI_REF: esp-idf
-
 jobs:
   host:
     name: Host tests and formatting
@@ -35,15 +30,8 @@ jobs:
         target: [esp32, esp32s3]
     steps:
       - uses: actions/checkout@v7
-      # The folder name is the component name, so it must be "flexifi".
-      - uses: actions/checkout@v7
-        with:
-          repository: andyshinn/flexifi
-          ref: ${{ env.FLEXIFI_REF }}
-          path: flexifi
       # Container jobs skip the image's entrypoint, which would have activated ESP-IDF.
       - shell: bash
         run: |
           . "$IDF_PATH/export.sh"
-          export FLEXIFI_PATH="$PWD/flexifi"
           scripts/idf.sh ${{ matrix.target }} build
