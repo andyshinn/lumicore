@@ -3,10 +3,12 @@
 
 Run it with ESP-IDF's Python, which has pyserial. Opening the port resets the board.
   scripts/with-board.sh python scripts/improv-check.py /dev/cu.usbserial-410
-Changes nothing on the board: it only tries a network that does not exist.
+It tries to join a network that does not exist, so an existing Wi-Fi connection drops briefly.
+It saves nothing on the board.
 """
 
 import argparse
+import secrets
 import sys
 import time
 
@@ -116,6 +118,9 @@ def main():
     frames = board.ask(rpc(1, b"\x05ab"), lambda kind, data: kind == ERROR and data[0])
     check("malformed settings", error(frames) == 1, f"error {error(frames)}")
 
+    frames = board.ask(rpc(3, b"x"), lambda kind, data: kind == ERROR and data[0])
+    check("unexpected payload", error(frames) == 1, f"error {error(frames)}")
+
     frames = board.ask(rpc(0x63), lambda kind, data: kind == ERROR and data[0])
     check("unknown command", error(frames) == 2, f"error {error(frames)}")
 
@@ -127,7 +132,8 @@ def main():
     failed_cleanly = not args.scan and error(frames) == 0xFF
     check("scan", finished or failed_cleanly, f"{len(names)} networks, error {error(frames)}")
 
-    ssid, password = b"improv-check-none", b"wrong-password-123"
+    ssid = b"improv-check-" + secrets.token_hex(4).encode()
+    password = secrets.token_hex(12).encode()
     settings = bytes([len(ssid)]) + ssid + bytes([len(password)]) + password
     frames = board.ask(rpc(1, settings), lambda kind, data: kind == ERROR and data[0], 60)
     check("wrong credentials", error(frames) == 3, f"error {error(frames)}")

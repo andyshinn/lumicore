@@ -38,6 +38,12 @@ std::optional<std::string> take_string(std::span<const uint8_t>& data) {
 
 }  // namespace
 
+void Parser::reset() {
+    position_ = 0;
+    length_ = 0;
+    data_.fill(0);
+}
+
 Parser::Result Parser::push(uint8_t byte) {
     if (position_ < kHeader.size()) {
         if (byte != static_cast<uint8_t>(kHeader[position_])) {
@@ -71,8 +77,18 @@ std::optional<Rpc> parse_rpc(std::span<const uint8_t> data) {
         return std::nullopt;
     }
     Rpc rpc{.command = static_cast<Command>(data[0]), .ssid = {}, .password = {}};
-    if (rpc.command != Command::WifiSettings) {
-        return rpc;
+    switch (rpc.command) {
+        case Command::WifiSettings:
+            break;
+        case Command::CurrentState:
+        case Command::DeviceInfo:
+        case Command::Scan:
+            if (data.size() != 2) {
+                return std::nullopt;
+            }
+            return rpc;
+        default:
+            return rpc;
     }
     data = data.subspan(2);
     auto ssid = take_string(data);

@@ -2,17 +2,18 @@
 
 #include <cstdio>
 #include <mutex>
-#include <set>
 #include <vector>
 
 #include "driver/uart.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "improv.hpp"
 #include "lc_core/types.hpp"
-#include "wifi_scan.hpp"
+#include "printable.hpp"
 
 namespace lumicore {
 
@@ -24,9 +25,11 @@ constexpr char TAG[] = "improv";
 constexpr uart_port_t kPort = UART_NUM_0;
 // Only a fallback: Flexifi reports the result of a connection attempt sooner.
 constexpr int64_t kProvisionTimeoutUs = 45'000'000;
+constexpr int64_t kScanRetryUs = 5'000'000;
 
 std::string device_name;
 flexifi::Flexifi* wifi = nullptr;
+SemaphoreHandle_t scan_done = nullptr;
 
 std::mutex mutex;
 std::string pending_ssid;  // network Improv is connecting to; empty if none
@@ -85,22 +88,42 @@ void send_connect_failed() {
     send(build_state(current_state()));
 }
 
+esp_err_t find_networks(std::vector<flexifi::ScanNetwork>& found) {
+    if (!wifi) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const int64_t give_up_at = esp_timer_get_time() + kScanRetryUs;
+    while (true) {
+        esp_err_t result = ESP_FAIL;
+        // The references stay valid, because this waits for the callback, which always runs.
+        const esp_err_t err = wifi->scan([&](esp_err_t e, const auto& networks) {
+            result = e;
+            found = networks;
+            xSemaphoreGive(scan_done);
+        });
+        if (err != ESP_OK) {
+            return err;
+        }
+        xSemaphoreTake(scan_done, portMAX_DELAY);
+        // A connection attempt is in progress.
+        if (result != ESP_ERR_WIFI_STATE || esp_timer_get_time() > give_up_at) {
+            return result;
+        }
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+}
+
 void scan() {
-    std::vector<wifi_ap_record_t> found;
-    if (esp_err_t err = wifi_scan(found); err != ESP_OK) {
+    std::vector<flexifi::ScanNetwork> found;
+    if (esp_err_t err = find_networks(found); err != ESP_OK) {
         ESP_LOGW(TAG, "Scan failed: %s", esp_err_to_name(err));
         send(build_error(Error::Unknown));
         return;
     }
-    // Strongest first, so the first entry for a name is the one to keep.
-    std::set<std::string> seen;
-    for (const wifi_ap_record_t& ap : found) {
-        const std::string ssid = reinterpret_cast<const char*>(ap.ssid);
-        if (!ssid.empty() && seen.insert(ssid).second) {
-            send(build_result(
-                Command::Scan,
-                {ssid, std::to_string(ap.rssi), ap.authmode == WIFI_AUTH_OPEN ? "NO" : "YES"}));
-        }
+    for (const auto& network : found) {
+        send(build_result(
+            Command::Scan,
+            {network.ssid, std::to_string(network.rssi), network.secured ? "YES" : "NO"}));
     }
     send(build_result(Command::Scan, {}));
 }
@@ -110,7 +133,7 @@ void connect(const Rpc& rpc) {
         send_connect_failed();
         return;
     }
-    ESP_LOGI(TAG, "Connecting to \"%s\"", rpc.ssid.c_str());
+    ESP_LOGI(TAG, "Connecting to \"%s\"", printable(rpc.ssid).c_str());
     add_pending(rpc.ssid);
     send(build_state(State::Provisioning));
     if (esp_err_t err = wifi->connect(rpc.ssid, rpc.password); err != ESP_OK) {
@@ -157,25 +180,24 @@ void task(void*) {
     Parser parser;
     uint8_t byte;
     while (true) {
+        // Checked on every pass, so a client that keeps sending cannot hold it off.
+        if (const std::string ssid = expired_ssid(); !ssid.empty()) {
+            improv_serial_connect_failed(ssid);
+        }
         if (uart_read_bytes(kPort, &byte, 1, pdMS_TO_TICKS(1000)) != 1) {
             parser.reset();
-            if (const std::string ssid = expired_ssid(); !ssid.empty()) {
-                improv_serial_connect_failed(ssid);
-            }
             continue;
         }
-        switch (parser.push(byte)) {
-            case Parser::Result::Frame:
-                if (parser.type() == Type::Rpc) {
-                    handle_rpc(parser.data());
-                }
-                break;
-            case Parser::Result::BadChecksum:
-                send(build_error(Error::InvalidRpc));
-                break;
-            case Parser::Result::Incomplete:
-                break;
+        const Parser::Result result = parser.push(byte);
+        if (result == Parser::Result::Incomplete) {
+            continue;
         }
+        if (result == Parser::Result::BadChecksum) {
+            send(build_error(Error::InvalidRpc));
+        } else if (parser.type() == Type::Rpc) {
+            handle_rpc(parser.data());
+        }
+        parser.reset();  // it may hold a password
     }
 }
 
@@ -188,7 +210,9 @@ esp_err_t improv_serial_start(std::string name, flexifi::Flexifi* flexifi) {
     if (esp_err_t err = uart_driver_install(kPort, 512, 0, 0, nullptr, 0); err != ESP_OK) {
         return err;
     }
-    if (xTaskCreatePinnedToCore(task, "improv", 4096, nullptr, 3, nullptr, 0) != pdPASS) {
+    scan_done = xSemaphoreCreateBinary();
+    if (!scan_done ||
+        xTaskCreatePinnedToCore(task, "improv", 4096, nullptr, 3, nullptr, 0) != pdPASS) {
         uart_driver_delete(kPort);
         return ESP_ERR_NO_MEM;
     }
