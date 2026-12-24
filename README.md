@@ -17,3 +17,7 @@ scripts/idf.sh esp32 -p <port> flash monitor
 
 `scripts/idf.sh` runs `idf.py` with a separate build directory and `sdkconfig` for each chip.
 Set the default LED pin and count with `scripts/idf.sh esp32 menuconfig`, under "Lumicore".
+
+## Licence
+
+[MIT](LICENSE)
