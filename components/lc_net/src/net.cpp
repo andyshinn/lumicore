@@ -1,5 +1,7 @@
 #include "lc_net/net.hpp"
 
+#include "flexifi.hpp"
+
 // Stub: no network.
 namespace lumicore {
 

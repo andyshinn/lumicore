@@ -42,6 +42,6 @@ direct_dependencies:
 - bblanchon/arduinojson
 - idf
 - joltwallet/littlefs
-manifest_hash: 0f3ffd6e07ca07f00bb01030c789992926c8f514dcac1fa8f0b12f9083fa1927
+manifest_hash: c5df601b0df397622ff6cab7168f3d5b78a7e6f1f55ebe07290a477aa03f6982
 target: esp32
 version: 3.0.0
