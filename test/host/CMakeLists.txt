@@ -16,14 +16,22 @@ FetchContent_Declare(ArduinoJson
 FetchContent_MakeAvailable(ArduinoJson)
 
 set(components ${CMAKE_CURRENT_SOURCE_DIR}/../../components)
+
+function(lc_test name chip)  # remaining arguments: sources
+    add_executable(${name} ${ARGN})
+    target_include_directories(${name} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR} ${components}/lc_core/include
+        ${components}/lc_storage/src ${components}/lc_http/src)
+    target_include_directories(${name} SYSTEM PRIVATE ${arduinojson_SOURCE_DIR})
+    target_compile_definitions(${name} PRIVATE CONFIG_IDF_TARGET_${chip}=1)
+    target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
+    target_link_options(${name} PRIVATE -fsanitize=address,undefined)
+    add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
 foreach(chip ESP32 ESP32S3)
-    set(test config_codec_${chip})
-    add_executable(${test} test_config_codec.cpp ${components}/lc_storage/src/config_codec.cpp)
-    target_include_directories(${test} PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR} ${components}/lc_core/include ${components}/lc_storage/src)
-    target_include_directories(${test} SYSTEM PRIVATE ${arduinojson_SOURCE_DIR})
-    target_compile_definitions(${test} PRIVATE CONFIG_IDF_TARGET_${chip}=1)
-    target_compile_options(${test} PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
-    target_link_options(${test} PRIVATE -fsanitize=address,undefined)
-    add_test(NAME ${test} COMMAND ${test})
+    lc_test(config_codec_${chip} ${chip}
+        test_config_codec.cpp ${components}/lc_storage/src/config_codec.cpp)
 endforeach()
+lc_test(state_patch ESP32
+    ${components}/lc_http/test/test_state_patch.cpp ${components}/lc_http/src/state_patch.cpp)
