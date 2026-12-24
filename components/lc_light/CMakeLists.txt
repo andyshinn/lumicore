@@ -1,7 +1,7 @@
 idf_component_register(SRCS "src/light.cpp"
                        INCLUDE_DIRS "include"
                        REQUIRES lc_core
-                       PRIV_REQUIRES esp_driver_gpio esp_hw_support esp_system esp_timer)
+                       PRIV_REQUIRES FastLED esp_driver_gpio esp_hw_support esp_system esp_timer)
 
 idf_component_get_property(fastled FastLED COMPONENT_LIB)
 # FastLED otherwise asks lwIP on core 0 about WiFi in every frame, and rebuilds the RMT channel

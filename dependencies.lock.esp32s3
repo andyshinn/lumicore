@@ -1,21 +1,4 @@
 dependencies:
-  FastLED:
-    component_hash: 458dfaae447d431b2dc58ff0436ca4bc596c0189d83b74d173373caf26fc1031
-    dependencies:
-    - name: espressif/esp_h264
-      rules:
-      - if: target == esp32p4
-      version: ^1.2.0
-    - name: espressif/mdns
-      rules:
-      - if: idf_version >=5.0,<6.0
-      - if: target not in [esp32h2, esp32p4]
-      version: ^1.2.0
-    source:
-      git: https://github.com/FastLED/FastLED.git
-      path: .
-      type: git
-    version: 5e831b8203bc9237394f7f5b01b1a2ca40740e81
   bblanchon/arduinojson:
     component_hash: 5e6aff2bc5bc988b36c8e90c01e637495ee895ad3af93911860c21ec6da79b6a
     dependencies: []
@@ -61,12 +44,11 @@ dependencies:
       type: service
     version: 1.23.1
 direct_dependencies:
-- FastLED
 - bblanchon/arduinojson
 - espressif/mdns
 - flexifi
 - idf
 - joltwallet/littlefs
-manifest_hash: 89b532152b41b05b23df0bd174ed05d0027ea2d4967a6e469891f0210b830a51
+manifest_hash: fa21c66378b6226883aab91d0295571733b2bcb98004db25e5d2b97854c447fc
 target: esp32s3
 version: 3.0.0
