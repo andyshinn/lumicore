@@ -151,13 +151,12 @@ void flusher_task(void*) {
 
 template <typename T>
 void set(Saved<T>& saved, const T& value) {
-    bool dirty;
+    bool is_new;
     {
         std::lock_guard lock(values_mutex);
-        saved.set(value);
-        dirty = saved.dirty;
+        is_new = saved.set(value);
     }
-    if (dirty && flusher) {
+    if (is_new && flusher) {
         xTaskNotifyGive(flusher);
     }
 }

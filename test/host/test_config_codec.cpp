@@ -179,14 +179,18 @@ static void test_reserved_pins() {
 
 static void test_dirty_tracking() {
     Saved<int> saved{"", ""};
-    saved.set(0);
-    CHECK(saved.dirty);  // nothing on flash yet, so even the default is written
+    CHECK(saved.set(0));
+    CHECK(saved.dirty);    // nothing on flash yet, so even the default is written
+    CHECK(!saved.set(0));  // already waiting to be written
+    CHECK(saved.dirty);
     saved.written(0);
     CHECK(!saved.dirty);
 
-    saved.set(200);
+    CHECK(saved.set(200));
+    CHECK(!saved.set(200));
     CHECK(saved.dirty);
-    saved.set(0);
+    CHECK(saved.set(100));
+    CHECK(!saved.set(0));
     CHECK(!saved.dirty);
 
     // Set back to the old value while 200 is being written.

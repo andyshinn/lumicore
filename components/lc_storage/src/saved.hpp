@@ -12,9 +12,13 @@ struct Saved {
     bool on_flash_valid = false;  // false if the file is missing or needed repair
     bool dirty = false;
 
-    void set(const T& next) {
+    // True if there is something new to write. Repeating a value that already waits to be written
+    // is not new, or a client that does so would postpone the write forever.
+    bool set(const T& next) {
+        const bool is_new = !dirty || value != next;
         value = next;
         update();
+        return dirty && is_new;
     }
 
     // The value may have changed again during the write, so dirty can still be true after this.

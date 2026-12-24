@@ -35,5 +35,7 @@ foreach(chip ESP32 ESP32S3)
 endforeach()
 lc_test(state_patch ESP32
     ${components}/lc_http/test/test_state_patch.cpp ${components}/lc_http/src/state_patch.cpp)
+lc_test(json_text ESP32
+    ${components}/lc_http/test/test_json_text.cpp ${components}/lc_http/src/json_text.cpp)
 lc_test(improv ESP32
     ${components}/lc_net/test/improv_test.cpp ${components}/lc_net/src/improv.cpp)

@@ -14,6 +14,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "json_text.hpp"
 #include "lwip/sockets.h"
 #include "state_patch.hpp"
 
@@ -52,6 +53,7 @@ void prepare_response(httpd_req_t* req) {
 esp_err_t send_json(httpd_req_t* req, const JsonDocument& doc) {
     std::string body;
     serializeJson(doc, body);
+    body = strict_json(body);
     httpd_resp_set_type(req, "application/json");
     prepare_response(req);
     return httpd_resp_send(req, body.data(), body.size());
