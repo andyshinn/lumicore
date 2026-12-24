@@ -12,6 +12,7 @@ sections you touch, and update it when a decision changes.
 scripts/idf.sh esp32 build            # or esp32s3; activates ESP-IDF if needed
 scripts/idf.sh esp32 size-components
 scripts/lint.sh                       # clang-format check
+cmake -S test/host -B build_host && cmake --build build_host && ctest --test-dir build_host --output-on-failure
 scripts/with-board.sh scripts/idf.sh esp32 -p /dev/cu.usbserial-410 flash
 ```
 

@@ -10,6 +10,8 @@ namespace lumicore {
 
 inline constexpr char kVersion[] = "0.1.0";
 inline constexpr uint16_t kMaxPixels = 1000;
+inline constexpr uint16_t kMinFps = 1;
+inline constexpr uint16_t kMaxFps = 240;
 
 enum class PixelType : uint8_t { Ws2812, Sk6812Rgbw, Apa102 };
 enum class ColorOrder : uint8_t { Rgb, Rbg, Grb, Gbr, Brg, Bgr };

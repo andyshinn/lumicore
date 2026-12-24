@@ -10,7 +10,7 @@ namespace lumicore {
 // Owns NVS init, the LittleFS mount at /fs, and the persisted config and state.
 // Setters return at once; a low-priority core-0 task writes them after a few idle seconds.
 class ConfigStore {
-  public:
+   public:
     // Never fails because of bad saved values: they are clamped or replaced by defaults.
     esp_err_t begin();
 
