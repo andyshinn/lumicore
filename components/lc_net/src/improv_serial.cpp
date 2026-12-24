@@ -52,6 +52,8 @@ void add_pending(const std::string& ssid) {
 }
 
 // True if this settles the request, which the caller then reports.
+// Flexifi's results only carry the SSID, so if the portal was already trying the same network, its
+// interrupted attempt is reported here as a failure. The client then has to try again.
 bool take_pending(const std::string& ssid, bool connected) {
     std::lock_guard lock(mutex);
     if (pending_ssid.empty() || pending_ssid != ssid || (!connected && --pending_attempts > 0)) {
