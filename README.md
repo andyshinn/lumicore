@@ -1,11 +1,20 @@
 # lumicore
 
-Lumicore is a RGB LED strip ESP32 firmware. It is designed to be controlled over the HTTP, WebSocket, and MQTT protocols. But doesn't come with it's own web interface on-device.
+RGB LED firmware for the ESP32 and ESP32-S3, built on plain ESP-IDF 6.1 and controlled over HTTP.
 
-## Features
+The firmware is being moved from PlatformIO/Arduino to ESP-IDF. [docs/DESIGN.md](docs/DESIGN.md)
+has the design, the milestones, and what is deferred.
 
-Main features of Lunmicore are:
+## Build
 
-* HTTP, WebSocket, and MQTT driven.
-* Lua scripting for effects and palettes.
-* One-shot effects and playlists to use in notifications.
+Install [ESP-IDF 6.1](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/).
+Flexifi, the Wi-Fi setup portal, is not published for ESP-IDF yet, so check out its `esp-idf`
+branch and set `FLEXIFI_PATH` to that folder.
+
+```bash
+scripts/idf.sh esp32 build                          # or esp32s3
+scripts/idf.sh esp32 -p <port> flash monitor
+```
+
+`scripts/idf.sh` runs `idf.py` with a separate build directory and `sdkconfig` for each chip.
+Set the default LED pin and count with `scripts/idf.sh esp32 menuconfig`, under "Lumicore".

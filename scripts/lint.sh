@@ -1,10 +1,5 @@
 #!/bin/bash
-# Convenience script for running linting tools
-
-# Run clang-format check
-echo "=== Running clang-format check ==="
-clang-format --dry-run --Werror src/**/*.cpp src/**/*.h include/**/*.h
-
-# Run clang-tidy
-echo -e "\n=== Running clang-tidy ==="
-./scripts/run-clang-tidy.sh "$@"
+# Check formatting. For static analysis use: scripts/idf.sh esp32 clang-check
+set -euo pipefail
+cd "$(dirname "$0")/.."
+git ls-files '*.cpp' '*.hpp' | xargs clang-format --dry-run --Werror

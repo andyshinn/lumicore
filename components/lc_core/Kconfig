@@ -1,0 +1,13 @@
+menu "Lumicore"
+    config LC_DEFAULT_LED_PIN
+        int "Default LED data pin"
+        default 2 if IDF_TARGET_ESP32
+        default 4
+        help
+            Used until a pin is saved in the device config. GPIO2 is LED1 on the
+            QuinLED Dig-Quad v4, but is also a strapping pin on the classic ESP32.
+
+    config LC_DEFAULT_LED_COUNT
+        int "Default LED count"
+        default 100
+endmenu

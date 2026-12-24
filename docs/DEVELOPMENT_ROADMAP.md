@@ -1,3 +1,5 @@
+> **Superseded by [DESIGN.md](DESIGN.md).** This is the original PlatformIO/Arduino roadmap, kept for history. Several claims here are wrong.
+
 # Lumicore Development Roadmap
 
 ## 📋 Project Overview
