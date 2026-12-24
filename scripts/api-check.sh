@@ -32,7 +32,7 @@ error() { echo ".error.code == \"$1\" and .error.key == ${2:-null}"; }
 original=$(curl -sf -m 15 "$base/state") || { echo "no answer from $base" >&2; exit 1; }
 
 check 200 '.version and .chip.cores == 2 and .heap.free > 0 and .network and .light' "$base/info"
-check 200 '.device_name and .hostname and .led.count > 0' "$base/config"
+check 200 '.device_name and .hostname and .pixel_type and .color_order and has("data_pin") and has("clock_pin") and .led_count > 0' "$base/config"
 check 200 'has("on") and has("brightness") and has("target_fps")' "$base/state"
 
 patch 200 '. == {on: false, brightness: 10, target_fps: 30}' '{"on":false,"brightness":10,"target_fps":30}'

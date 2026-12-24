@@ -139,13 +139,11 @@ esp_err_t get_config(httpd_req_t* req) {
     JsonDocument doc;
     doc["device_name"] = config.device_name;
     doc["hostname"] = config.hostname;
-    JsonObject led = doc["led"].to<JsonObject>();
-    led["pixel_type"] = name(config.pixel_type);
-    led["color_order"] = name(config.color_order);
-    led["data_pin"] = config.data_pin;
-    if (config.pixel_type == PixelType::Apa102)
-        led["clock_pin"] = config.clock_pin;
-    led["count"] = config.led_count;
+    doc["pixel_type"] = name(config.pixel_type);
+    doc["color_order"] = name(config.color_order);
+    doc["data_pin"] = config.data_pin;
+    doc["clock_pin"] = config.clock_pin;
+    doc["led_count"] = config.led_count;
     return send_json(req, doc);
 }
 

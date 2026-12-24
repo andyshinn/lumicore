@@ -72,7 +72,7 @@ std::optional<ApiError> apply_state_patch(std::string_view body, LightState& sta
         } else if (field.key() == "brightness") {
             error = read_int(field, 0, 255, next.brightness);
         } else if (field.key() == "target_fps") {
-            error = read_int(field, 1, 240, next.target_fps);
+            error = read_int(field, kMinFps, kMaxFps, next.target_fps);
         } else {
             error = ApiError{kBadRequest, "unknown_key", "unknown field", field.key().c_str()};
         }

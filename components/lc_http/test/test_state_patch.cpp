@@ -1,6 +1,6 @@
 // clang-format off
-// Host test. After an ESP32 build, from the repository root:
-//   c++ -std=c++20 -Wall -Icomponents/lc_core/include -Ibuild_esp32/config -Icomponents/lc_http/src -Imanaged_components/bblanchon__arduinojson/src components/lc_http/test/test_state_patch.cpp components/lc_http/src/state_patch.cpp -o /tmp/test_state_patch && /tmp/test_state_patch
+// Host test. From the repository root, after any build has fetched managed_components:
+//   c++ -std=c++20 -Wall -Icomponents/lc_core/include -Itest/host -DCONFIG_IDF_TARGET_ESP32=1 -Icomponents/lc_http/src -Imanaged_components/bblanchon__arduinojson/src components/lc_http/test/test_state_patch.cpp components/lc_http/src/state_patch.cpp -o /tmp/test_state_patch && /tmp/test_state_patch
 // clang-format on
 #include <cstdio>
 #include <string>
