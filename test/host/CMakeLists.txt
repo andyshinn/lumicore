@@ -21,7 +21,7 @@ function(lc_test name chip)  # remaining arguments: sources
     add_executable(${name} ${ARGN})
     target_include_directories(${name} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR} ${components}/lc_core/include
-        ${components}/lc_storage/src ${components}/lc_http/src)
+        ${components}/lc_storage/src ${components}/lc_http/src ${components}/lc_net/src)
     target_include_directories(${name} SYSTEM PRIVATE ${arduinojson_SOURCE_DIR})
     target_compile_definitions(${name} PRIVATE CONFIG_IDF_TARGET_${chip}=1)
     target_compile_options(${name} PRIVATE -Wall -Wextra -Werror -fsanitize=address,undefined)
@@ -35,3 +35,5 @@ foreach(chip ESP32 ESP32S3)
 endforeach()
 lc_test(state_patch ESP32
     ${components}/lc_http/test/test_state_patch.cpp ${components}/lc_http/src/state_patch.cpp)
+lc_test(improv ESP32
+    ${components}/lc_net/test/improv_test.cpp ${components}/lc_net/src/improv.cpp)
