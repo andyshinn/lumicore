@@ -5,6 +5,7 @@
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "flexifi.hpp"
 #include "improv_serial.hpp"
 #include "mdns.h"
@@ -112,6 +113,8 @@ esp_err_t start_wifi(Net& net) {
     if ((err = net.wifi.begin(std::move(options), std::move(callbacks))) != ESP_OK) {
         return err;
     }
+    // Modem sleep saves power but delays every request by up to a few hundred milliseconds.
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK_WITHOUT_ABORT(wifi_scan_init());  // only Improv's scan needs it
     return ESP_OK;
 }
