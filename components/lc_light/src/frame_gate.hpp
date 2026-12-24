@@ -45,6 +45,7 @@ class FrameGate {
     }
 
     bool pause(TickType_t ticks) {
+        const TickType_t start = xTaskGetTickCount();
         if (xSemaphoreTake(callers_, ticks) != pdTRUE) {
             return false;
         }
@@ -59,7 +60,8 @@ class FrameGate {
                 break;
             }
         }
-        if (xSemaphoreTake(paused_, ticks) == pdTRUE) {
+        const TickType_t elapsed = xTaskGetTickCount() - start;
+        if (xSemaphoreTake(paused_, elapsed < ticks ? ticks - elapsed : 0) == pdTRUE) {
             return true;
         }
         State expected = State::Requested;
