@@ -2,7 +2,8 @@
 
 **First written:** 2026-08-19 (as an effect-engine spec) · **Revised:** 2026-12-23
 **Status:** Design agreed. The firmware is moving from PlatformIO/Arduino to plain ESP-IDF, which
-covers M0 to M2 (§7). Nothing after M2 is started.
+covers M0 to M2 (§7). That code exists and runs on a classic ESP32; §7.1 lists what is still open.
+Nothing after M2 is started.
 **Goal:** LED firmware for dual-core ESP32 boards where every effect is a Lua script, driven
 through a typed, self-describing HTTP API.
 
@@ -21,7 +22,7 @@ Claims in this document are labelled by where they come from:
 | D1 | **Targets: ESP32-S3 and classic ESP32.** Single-core parts (S2/C3/C6/H2) are out of scope. PSRAM is never required. | Dual-core is a design goal: rendering on core 1 is not interrupted by network work on core 0. Classic ESP32 is what most existing WLED controllers use. |
 | D2 | **Platform: plain ESP-IDF 6.1, built with `idf.py`.** No PlatformIO and no Arduino core, not even as a component. | (Dec) Gives direct control of drivers, `sdkconfig` and OTA rollback, and a per-chip dependency lock file. A trial with similar features came out at 930 KB against 1,095 KB for the Arduino build on classic ESP32; it lacked the portal pages and Improv. ESPAsyncWebServer does not support Arduino 4.0 and NeoPixelBus needs an RMT driver that IDF 6.1 removed, so the old library set had to change either way. |
 | D3 | **No execute-from-PSRAM.** Flash-write stalls are handled by debouncing writes and synchronising them with the frame boundary (§5.4), and the stall is measured. | XIP only exists on S3 boards with octal PSRAM, so it cannot be the answer once classic ESP32 is a target. Dropping it also drops `custom_sdkconfig` and the full ESP-IDF rebuild. |
-| D4 | **LED output: FastLED's Channels API**, pinned by SHA, for clockless and APA102. It is private to the `lc_light` component. | (Dec) FastLED 3.10.10 compiles on IDF 6.1 without Arduino. `ChannelConfig` takes the pin, chipset timing, colour order and RGBW mode at runtime, which removes the reason it was rejected before. It replaces `hpwit/I2SClocklessLedDriver` and a separate `spi_master` backend. Output quality under WiFi load is (unverified) until M1. |
+| D4 | **LED output: FastLED's Channels API**, pinned by SHA, for clockless and APA102. It is private to the `lc_light` component. | (Dec) FastLED 3.10.10 compiles on IDF 6.1 without Arduino. `ChannelConfig` takes the pin, chipset timing, colour order and RGBW mode at runtime, which removes the reason it was rejected before. It replaces `hpwit/I2SClocklessLedDriver` and a separate `spi_master` backend. Measured in §4.4. APA102 on ESP32-S3 is rejected until M8: FastLED 3.10.10 reconfigures the panel driver inside an interrupt there, and also drives GPIO0 and GPIO21. |
 | D5 | **FastLED for colour math too.** `addLeds<PIN>` is not used, because its pin is fixed at compile time. | One library for effects and output. MIT. |
 | D6 | **Every effect is a Lua 5.4 script**, built-in or user-supplied, run once per frame and calling native C++ primitives. There is no native effect interface. | One authoring path and one parameter-declaration path. Hot loops (fill, blur, fade, palette lookup, noise) stay in C++. |
 | D7 | **Permissive licence.** Effect algorithms may be ported from **WLED ≤ v0.14.4 (MIT)** and FastLED's MIT examples. | (Aug) WLED `v0.14.4/LICENSE` and `wled00/FX.cpp` are MIT; `v0.15.0` relicensed to EUPL v1.2 and is off-limits for copying. MIT requires preserving copyright notices (§8). |
@@ -261,9 +262,23 @@ render time, wire time and maximum lateness.
   the common part of R, G and B into W).
 - **Per-lane settings.** Each FastLED channel has its own colour order and RGBW mode. Mixed
   orders across parallel lanes are (unverified) until M8.
-- **Driver memory (unverified).** M1 records which FastLED driver runs on each chip, its RAM use at
-  100, 300 and 1000 LEDs, and whether output stays clean under WiFi load. Classic ESP32 has no RMT
-  DMA; ESP32-S3 has it on one TX channel.
+- **Measured on classic ESP32 (Dec), without WiFi.** WS2812 and RGBW use FastLED's RMT driver, APA102 its
+  I2S driver.
+
+  | LEDs | Heap used | Max FPS | Wire time |
+  |---|---|---|---|
+  | 100 WS2812 | 11.2 KB | 231 | 3.5 ms |
+  | 300 WS2812 | 13.2 KB | 91 | 9.5 ms |
+  | 1000 WS2812 | 20.1 KB | 29 | 30.5 ms |
+  | 300 RGBW | 14.0 KB | 74 | 11.8 ms |
+  | 300 APA102 | 34.2 KB | 143 | 5.5 ms |
+  | 1000 APA102 | 92.7 KB | 50 | 16.0 ms |
+
+  With WiFi connected and constant HTTP requests, 100 WS2812 LEDs held 60 FPS. APA102 allocates memory
+  in every frame, which breaks rule 1 in §5.1; M8 replaces that path. ESP32-S3 has not been measured.
+- **FastLED workarounds**, in `lc_light`: its RMT interrupt code is forced into RAM, and
+  `frame_driver.hpp` replaces its end-of-frame wait. Recheck both when updating FastLED.
+- **A failed driver** stops output until a reboot. The rest of the device keeps running.
 - **Output stage order:** compose segments → sum current and compute power-limit scale →
   brightness × limit × gamma → colour order → driver. The power limit is two passes; it cannot be
   computed inside the blit it scales.
@@ -272,6 +287,8 @@ render time, wire time and maximum lateness.
 
 Config validation **rejects** pins that cannot work. Classic: 6–11 (flash), 34–39 (input only) and
 numbers that do not exist. S3: 19/20 (USB), 22–25 (do not exist) and 26–32 (flash).
+
+Pins that ESP-IDF reserved for flash or PSRAM at startup are rejected as well.
 
 It **warns** about strapping pins but accepts them, because shipping controllers use them: the
 QuinLED Dig-Quad v4 has LED1 on GPIO2, LED2 on GPIO4 and LED3 on GPIO12. Classic: 0, 2, 5, 12, 15.
@@ -367,8 +384,13 @@ It is not implemented in the first release, but three things are fixed now so it
 Every LittleFS or NVS write disables the flash cache on both cores and masks non-IRAM interrupts
 for its duration. The flusher therefore asks the render task for a gap: the render task finishes
 the frame in flight, holds the next one, signals, and resumes when the write returns. A save costs
-held frames, not corrupted ones. M1 measures the stall and whether a write without the gate
-glitches the output on each chip.
+held frames, not corrupted ones. On classic ESP32
+(Dec) the worst write stalls 40 to 46 ms and does not corrupt the output with or without the gate; the
+gate only decides where the pause falls. ESP32-S3 is not measured. Flexifi's own NVS writes, when a
+network is saved or forgotten, do not go through the gate.
+
+Storage is formatted only when it holds no LittleFS superblock. If it does but cannot be mounted, the
+device runs on defaults and cannot save until the partition is erased (§9).
 
 ---
 
@@ -392,6 +414,8 @@ All under `/api/v1`. **T** marks endpoints that require `Authorization: Bearer <
 - The token is generated at first boot, stored in NVS, and shown on serial and in the provisioning
   portal.
 - CORS headers are sent on every response so a browser client on another origin can be added later.
+  Because reads and light control need no token, any web page opened on the same network may be able
+  to read `/info` and change the light. Accepted for now; config, scripts and OTA will need the token.
 - Errors are JSON with a stable `code` and the offending `key`.
 
 ---
@@ -414,6 +438,14 @@ Each ends in something observable on hardware or over HTTP, on **both** chips un
 | M9 | Live state | `/ws` push. | A second client sees a change within one push interval. |
 | M10 | OTA | `esp_ota_ops` upload with rollback, token required. | Update a ≥ 8 MB board over HTTP; a bad image rolls back. |
 | MT | Host tests *(started in M0)* | `test/host`: a plain CMake build of the code that does not touch ESP-IDF, starting with config validation. Primitives, parameter code and Lua golden-frame tests join after M3. | Host tests green in CI. |
+
+### 7.1 Open after the ESP-IDF port
+
+- Nobody has looked at a real strip yet. The signal was checked by capturing the pin.
+- ESP32-S3 builds but has not run on hardware.
+- The setup page has not been opened from a phone.
+- Gamma (M1), `LICENSE` and a CI run (M0).
+- S3 boards with only native USB cannot use Improv, which listens on UART0.
 
 M3 is the risk milestone. Nothing after it is planned in detail until its three numbers exist on a
 4 MB classic ESP32 without PSRAM, the tightest target.
@@ -439,6 +471,7 @@ Every script ported from another project carries its origin and licence in the m
   the `FLEXIFI_PATH` environment variable, so M0's "fresh clone builds" is not met.
 - **OTA on 4 MB boards.** The smaller IDF image may leave room for two app slots. Decide after M3,
   when the size with Lua is known; the partition table cannot be changed over the air.
+- **Factory reset.** Needed to recover from a corrupted file system without a cable.
 - **Client.** No UI is planned. The schema keeps its UI fields so one can be added.
 - **Classic ESP32 memory budget.** WiFi, the Lua pool, segment buffers and FastLED buffers share
   internal RAM. M1 and M3 produce the numbers that set `kMaxPixels` and the pool size.
